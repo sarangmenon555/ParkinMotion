@@ -1,107 +1,73 @@
 # ParkinMotion
 
-A non-diagnostic, privacy-first smartphone tool that looks for subtle changes in typing rhythm, plus the Python pipeline that tests the keystroke-timing part of it on public clinical data.
+A non-diagnostic, privacy-first smartphone tool that looks for subtle changes in typing and tapping rhythm over time, together with a Python pipeline that tests the keystroke-timing component on public clinical data.
 
 Typed characters are never recorded, stored or transmitted. Only timing vectors and daily summary scores stay on the device.
 
-## Layout
+## Overview
 
-- `web/` installable web app (PWA), static files, no backend
-- `python/` PhysioNet benchmark, calibration, reliability analysis, JS parity test
-- `docs/claims.md` wording that the evidence supports
-- `.github/workflows/pages.yml` deploys `web/` to GitHub Pages
+ParkinMotion is an installable web app (PWA) that runs entirely in the browser with no backend. A short guided check-in captures keystroke dwell and flight times, two-hand tapping, touchscreen spiral tracing and hold-still motion-sensor readings. The app converts these into scale-free timing features and compares each check-in against the user's own baseline, so the signal is change within a person rather than a comparison against a population.
 
-## Run the web app locally (PowerShell)
+A companion Python pipeline evaluates the keystroke-timing features on the PhysioNet typing dataset, fits scoring calibration from that data, and measures test-retest reliability on volunteer exports.
 
-```powershell
-cd web
-python -m http.server 8000
-```
+ParkinMotion is not a medical device and does not diagnose, screen for or treat any condition.
 
-Open http://localhost:8000 on the computer. Motion sensors on a phone require HTTPS, so test sensors on a deployed copy.
+## Key Features
 
-## Deploy for free
+### Privacy and security
 
-GitHub Pages: push the repository, then Settings, Pages, Source: GitHub Actions. The workflow in `.github/workflows/pages.yml` publishes the `web` folder.
+- No typed content is recorded. Only timing vectors and daily summary scores are kept.
+- Fully on-device storage with no backend and no transmission of personal data.
+- Optional on-device AES-GCM encryption with a passphrase, and encrypted backups.
+- Raw touch and motion data are discarded after each check-in.
+- Configurable auto-delete retention.
+- Strict Content-Security-Policy.
+- Live privacy self-test and privacy proof panel.
 
-Vercel or Cloudflare Pages: set the root directory to `web`, framework preset none, no build command.
+### Check-in tasks
 
-## Validate on PhysioNet (PowerShell)
+- Guided five-step check-in with Quick and Full lengths.
+- Typing task measuring dwell, flight, variability and left-right matched asymmetry.
+- Two-hand tapping task with tap-recoil measurement.
+- Spiral tracing task for touchscreen tremor and accuracy.
+- Hold-still task with frequency spectrum analysis, including the 4-6 Hz band.
+- Lateral concordance across typing and tapping.
+- Session-quality and pause-based session validity checks.
+- Practice first check-in excluded from the baseline.
 
-```powershell
-cd python
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python -m nq.fetch --out data
-python -m nq.benchmark --data data --out results --write-calibration ..\web\calibration.json
-```
+### Personal baseline and trend tracking
 
-Outputs in `python/results/`: `ablation.md` (which features matter), `report.md` (table for your slides), `roc.png`, `summary.json`, `features.csv`. The command also writes `web/calibration.json`, which the app loads to replace placeholder scoring thresholds and weights with values fitted on the data.
+- Per-user baseline with context tags (state and typing style), each with its own baseline.
+- EWMA drift tracker for detecting sustained change.
+- Multivariate personal pattern model learned on-device.
+- Score range from keystroke resampling and a personal normal-wobble estimate.
+- Personal N-of-1 experiments.
+- Adaptive trend chart, calendar heatmap and rhythm fingerprint radar with plain-language score explanations.
 
-If the download step fails, get the dataset from https://physionet.org/content/nqmitcsxpd/1.0.0/ and unzip it into `python/data`.
+### Results and reporting
 
-The benchmark prints progress for each model and normally finishes in about a minute. Press Ctrl+C only if nothing prints for several minutes.
+- Plain-language result summary with a suggested next step.
+- Expandable result details and a completeness nudge.
+- Clinician summary page.
+- Savable share card.
+- Hear-your-rhythm audio replay with left-right stereo.
+- Model card and evidence ladder describing what the data supports.
+- Data export and backup, with a backup reminder.
 
-Without data, test the pipeline on synthetic files. Synthetic effects are exaggerated, so results from this are plumbing checks only.
+### Usability and accessibility
 
-```powershell
-python -m nq.synth --out data_synth
-python -m nq.benchmark --data data_synth --out results_synth
-```
+- Installable PWA with install-to-home-screen prompt and offline support.
+- Dark mode and accessibility-focused design system.
+- Optional read-aloud (English).
+- First-run How it works page, friendly empty states and an interactive demo with adjustable simulated scenarios.
+- New-phone guard, storage fallback, error toasts and a low-sensor-rate safeguard.
 
-## Reliability study with volunteers
+### Validation pipeline
 
-Each volunteer uses the app on several days and taps Export. Save each export as a separate file named by participant code in `python/exports/`, for example `P01.json`. Then:
-
-```powershell
-python -m nq.reliability --exports exports --out results
-```
-
-This reports ICC(2,1) with bootstrap confidence intervals, and within-person versus between-person spread, which is the evidence for the personal-baseline design. Obtain informed consent, use participant codes rather than names, and state that the tool is not diagnostic.
-
-## Keep the JS and Python metrics identical
-
-Requires Node.js.
-
-```powershell
-python tests\parity.py
-```
-
-## What the benchmark can and cannot show
-
-PhysioNet data come from physical laptop keyboards. The benchmark can test dwell, flight, variability and left-right matched asymmetry. It cannot test touchscreen behaviour, tap-recoil, tremor or the correction metric as implemented in the app. The calibration therefore fits only four scale-free timing features and leaves recoil, tremor and correction weights as labelled placeholders.
-
-With 85 subjects, report confidence intervals, and prefer the cross-cohort columns (train on one cohort, test on the other) over pooled cross-validation.
-
-## Added in rounds 2 and 3
-
-Two-hand tapping task, context tags (state and typing style) with separate baselines and an EWMA drift tracker, session-quality line, demo history, and a privacy proof panel. Planned next: spiral and writing task, free-typing mode, clinician summary page, dual-task mode.
-
-Round 9: personal pattern model (multivariate, learned on-device), practice first check-in excluded from the baseline, new-phone guard, encrypted backups, model card, live tap counter, and fixes to calendar shape, date wrapping and radar labels. Browser tests: tests/e2e.cjs and tests/e2e-flows.cjs (need Playwright).
-
-Round 8: Quick and Full check-in lengths, sticky header and single-line tabs, adaptive trend chart scale, cleaner result with expandable details and a completeness nudge, typing progress bar, install-to-home-screen prompt, optional read-aloud (English), friendlier empty states, and a real-browser end-to-end test (tests/e2e.cjs, needs Playwright).
-
-Round 7: visual refresh (gradients, animated hero, count-up score ring, calendar heatmap), Hear your rhythm audio replay with left-right stereo, hold-still frequency spectrum with the 4-6 Hz band, and a savable share card.
-
-Round 6: plain-language How it works page shown on first run, In plain words result summary with next step, score range from keystroke resampling, personal normal-wobble estimate, and an interactive Judge demo with adjustable simulated scenarios.
-
-Round 5: lateral concordance across typing and tapping, rhythm fingerprint radar with plain-language score explanations, personal N-of-1 experiments, evidence ladder, and a live privacy self-test.
-
-Round 4: spiral tracing task (touchscreen tremor and accuracy), clinician summary page, pause-based session validity, schema versioning, low-sensor-rate safeguard, backup reminder.
-
-Round 3: guided five-step check-in with bottom navigation, new design system with dark mode and accessibility work, optional on-device AES-GCM encryption with a passphrase, auto-delete retention, raw touch and motion data discarded after each check-in, strict Content-Security-Policy (meta tag plus `web/_headers` and `web/vercel.json`), storage fallback and error toasts, Python unit tests, and a CI workflow.
-
-## After regenerating calibration.json
-
-The service worker caches files. Change the cache name in `web/sw.js` (for example from `parkinmotion-v12` to `parkinmotion-v13`) before redeploying, so installed copies pick up the new calibration.
-
-## If the benchmark stops with "Timing features could not be computed"
-
-Run the inspector and send the full output. It prints the raw first lines of real data files, how they were parsed, and the features computed from them.
-
-```powershell
-cd .\python
-.\.venv\Scripts\Activate.ps1
-python -m nq.inspect --data data
-```
+- Downloads and parses the PhysioNet keystroke dataset.
+- Feature ablation showing which features matter.
+- ROC analysis, summary report and cross-cohort evaluation.
+- Generates the calibration file the app uses to replace placeholder thresholds and weights with fitted values.
+- Test-retest reliability analysis using ICC(2,1) with bootstrap confidence intervals, plus within-person versus between-person variance.
+- Parity test that keeps JavaScript and Python metric implementations identical.
+- Unit tests, Playwright end-to-end tests and a CI workflow.
