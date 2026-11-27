@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f766e">
+<title>ParkinMotion</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<section id="lock" class="lock" hidden>
+<div class="card">
+<h1>Unlock</h1>
+<p class="muted">Your data is encrypted on this device. Enter your passphrase to continue.</p>
+<label>Passphrase<input id="lock-pass" type="password" autocomplete="current-password"></label>
+<p id="lock-err" class="muted" role="alert"></p>
+<div class="row"><button id="unlock" type="button">Unlock</button><button id="lock-reset" type="button" class="secondary">Forgot passphrase, erase data</button></div>
+</div>
+</section>
+<div id="app">
+<header class="top noprint">
+<div class="brandrow"><div class="brand">ParkinMotion</div><nav class="toplinks" aria-label="Help"><a href="#learn">How it works</a><a href="#judge">Judge demo</a></nav></div>
+<div id="stepper" class="stepper" role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="1">
+<span id="step-label"></span>
+<div class="bar"><i id="bar"></i></div>
+</div>
+</header>
+<main id="main">
+<section id="view-checkin" class="view">
+<article class="step card" data-step="1">
+<canvas id="c-hero" class="hero-canvas" aria-hidden="true"></canvas>
+<h1>Set up your check-in</h1>
+<p class="lead">Up to four short tasks. Everything stays on this phone.</p>
+<fieldset class="seg">
+<legend>Check-in length</legend>
+<label class="seg-opt"><input type="radio" name="mode" value="full" checked><span>Full<small>about 2 minutes</small></span></label>
+<label class="seg-opt"><input type="radio" name="mode" value="quick"><span>Quick<small>typing and tapping</small></span></label>
+</fieldset>
+<div class="fields">
+<label>State<select id="c-state"><option value="rested">Rested</option><option value="tired">Tired</option></select></label>
+<label>Hands<select id="c-hands"><option value="warm">Warm</option><option value="cold">Cold</option></select></label>
+<label>Typing with<select id="c-grip"><option value="thumb">Thumb</option><option value="finger">Finger</option></select></label>
+</div>
+<details><summary>Personal experiment (optional)</summary>
+<div class="fields">
+<label>Personal experiment<select id="c-exp"></select></label>
+<label id="arm-label" hidden>This check-in is<select id="c-arm"><option value="B">With the change</option><option value="A">Without it</option></select></label>
+</div>
+</details>
+<p class="muted">Your baseline is tracked separately for each state and typing style, so tiredness is not mistaken for change.</p>
+<button id="enable" type="button" class="secondary block">Enable motion sensors</button>
+<details><summary>Sensor details</summary>
+<dl class="diag">
+<dt>Motion permission</dt><dd id="d-perm">not requested</dd>
+<dt>Sensor sampling rate</dt><dd id="d-rate">not measured</dd>
+<dt>Timer resolution</dt><dd id="d-timer">not measured</dd>
+<dt>Scoring calibration</dt><dd id="d-cal">loading</dd>
+</dl>
+</details>
+<div id="install-box" hidden>
+<button id="install" type="button" class="secondary block">Install on this phone</button>
+<p id="install-hint" class="muted"></p>
+</div>
+</article>
+<article class="step card" data-step="2" hidden>
+<h1>Type the sentence</h1>
+<p id="prompt" class="prompt" aria-live="off"></p>
+<div class="bar slim"><i id="type-bar"></i></div>
+<div id="kb" class="kb"></div>
+<div class="row"><span id="progress" class="muted"></span><button id="start" type="button" class="secondary">Restart</button></div>
+<details><summary>Live charts</summary>
+<canvas id="c-dwell" class="chart" role="img" aria-label="Key hold times by keystroke"></canvas>
+<canvas id="c-recoil" class="chart" role="img" aria-label="Tap recoil by keystroke"></canvas>
+</details>
+</article>
+<article class="step card" data-step="3" hidden>
+<h1>Two-hand tapping</h1>
+<p class="lead">Tap the two squares alternately, as fast and evenly as you can, for 10 seconds with one finger. Do each hand once.</p>
+<div class="row"><button id="tap-left" type="button">Left hand</button><button id="tap-right" type="button">Right hand</button></div>
+<div id="tap-area" class="tap-area"></div>
+<p id="tap-out" class="muted" aria-live="polite"></p>
+</article>
+<article class="step card" data-step="4" hidden>
+<h1>Trace the spiral</h1>
+<p class="lead">Start at the dot and trace the grey spiral outward at a comfortable pace, in one stroke, with the finger you normally write with.</p>
+<canvas id="spiral-canvas" class="draw" aria-label="Spiral tracing area"></canvas>
+<div class="row"><button id="spiral-reset" type="button" class="secondary">Try again</button></div>
+<p id="spiral-out" class="muted" aria-live="polite"></p>
+</article>
+<article class="step card" data-step="5" hidden>
+<h1>Hold still</h1>
+<p class="lead">Rest your forearm on a table, hold the phone flat in your hand and keep still for 10 seconds.</p>
+<button id="tremor" type="button">Start hold-still check</button>
+<p id="tremor-out" class="muted" aria-live="polite"></p>
+<canvas id="c-spectrum" class="chart" hidden role="img" aria-label="Movement frequency spectrum with the 4 to 6 Hz band highlighted"></canvas>
+<p id="spectrum-note" class="muted" hidden>The amber band, 4 to 6 Hz, is where resting tremor is often described. Small amounts are normal.</p>
+</article>
+<article class="step card" data-step="6" hidden>
+<h1>Result</h1>
+<div id="ring" class="ring" role="img" aria-label="Motor rhythm stability score"><span id="mrss">-</span></div>
+<p id="label" class="pill" aria-live="polite"></p>
+<p id="text" class="muted center"></p>
+<p id="quality" class="muted center"></p>
+<h2>In plain words</h2>
+<ul id="r-plain" class="plain"></ul>
+<p id="r-next" class="next"></p>
+<p id="r-complete" class="muted center"></p>
+<details><summary>Confidence and patterns</summary>
+<p id="r-range" class="muted"></p>
+<p id="r-floor" class="muted"></p>
+<p id="r-conc" class="muted"></p>
+<p id="r-pattern" class="muted"></p>
+</details>
+<details><summary>Why this score</summary>
+<ul id="why"></ul>
+</details>
+<details><summary>Rhythm fingerprint</summary>
+<canvas id="c-radar" class="chart radar" role="img" aria-label="Rhythm fingerprint against your baseline"></canvas>
+<p id="radar-note" class="muted" hidden>The fingerprint appears once at least three areas have data. Complete tapping, spiral or hold-still to fill it in.</p>
+</details>
+<details open><summary>Hear your rhythm</summary>
+<canvas id="c-ribbon" class="chart" role="img" aria-label="Your keystroke rhythm, blue for left keys and amber for right keys"></canvas>
+<div class="row"><button id="replay" type="button" class="secondary">Play my rhythm</button><button id="share" type="button" class="secondary">Save share card</button></div>
+<p class="muted fine">Left-side keys play lower from the left speaker and right-side keys higher from the right. An even rhythm sounds even. It is built from timing only and nothing is recorded. The share card contains your score and summary.</p>
+</details>
+<details><summary>All measurements</summary><table id="metrics"></table></details>
+<div class="row noprint"><button id="print" type="button" class="secondary">Print summary</button></div>
+</article>
+<div class="nav-row noprint">
+<button id="back" type="button" class="secondary">Back</button>
+<button id="skip" type="button" class="secondary">Skip</button>
+<button id="next" type="button">Next</button>
+</div>
+</section>
+<section id="view-trends" class="view" hidden>
+<article class="card">
+<h1>Your trend</h1>
+<p id="baseline" class="muted"></p>
+<a id="empty-cta" class="button" href="#checkin" hidden>Do my first check-in</a>
+<canvas id="c-history" class="chart tall" role="img" aria-label="Stability score per session with drift tracker"></canvas>
+<h2>Rhythm fingerprint</h2>
+<p class="muted">Latest session against your usual range (shaded).</p>
+<canvas id="c-radar2" class="chart radar" role="img" aria-label="Rhythm fingerprint of the latest session against your baseline"></canvas>
+<h2>Left-right concordance</h2>
+<p id="concord" class="muted"></p>
+<table id="concord-table"></table>
+<h2>Consistency calendar</h2>
+<p class="muted">Each square is a day, darker teal for steadier scores. There are no streaks and no pressure.</p>
+<canvas id="c-calendar" class="chart cal" role="img" aria-label="Calendar of check-ins over the last 12 weeks"></canvas>
+<div class="row noprint">
+<button id="demo" type="button" class="secondary">Show demo history</button>
+<a class="button secondary" href="#report">Clinician summary</a>
+<button id="export" type="button" class="secondary">Export</button>
+<label class="button secondary">Import<input id="import" type="file" accept="application/json" hidden></label>
+</div>
+</article>
+</section>
+<section id="view-learn" class="view" hidden>
+<article class="card">
+<h1>How ParkinMotion works</h1>
+<p class="lead">It checks how smoothly and evenly your hands move, using about two minutes of typing, tapping, tracing and holding still. After a few check-ins it compares you with your own usual, not with other people.</p>
+<h2>Four short tasks</h2>
+<table class="plain-table">
+<tr><th>Task</th><th>What you do</th><th>What it shows</th></tr>
+<tr><td>Typing</td><td>Type a sentence on our keyboard</td><td>How steady your timing is, and whether one side is slower</td></tr>
+<tr><td>Tapping</td><td>Tap two squares fast with each hand</td><td>Speed, evenness, and left versus right</td></tr>
+<tr><td>Spiral</td><td>Trace a spiral with one stroke</td><td>Smoothness and tiny shakes</td></tr>
+<tr><td>Hold still</td><td>Hold the phone steady for 10 seconds</td><td>Very small movements at rest</td></tr>
+</table>
+<h2>How a result is reached</h2>
+<ol class="steps-list">
+<li>Your touches become timing numbers, on your phone.</li>
+<li>The numbers are compared with your own earlier check-ins.</li>
+<li>A flag appears only when several measures agree over several days.</li>
+<li>You get a plain-language summary and a likely range for the score.</li>
+</ol>
+<h2>Privacy in one line</h2>
+<p>Nothing you type is kept, and nothing leaves your phone.</p>
+<h2>What this is not</h2>
+<p>It is not a diagnosis and not a medical device. It cannot tell you whether you have Parkinson's or any other condition. It can only show whether your movement is changing compared with your own usual, so you can decide whether to talk to a doctor.</p>
+<details>
+<summary>Model card</summary>
+<ul class="steps-list">
+<li>Purpose: show whether your own hand movement is changing over time. Not for diagnosis, treatment decisions, or children.</li>
+<li>Inputs: key timing, tapping timing, spiral tracing, and phone motion where available. Typed characters are never used.</li>
+<li>Method: robust statistics against your own history, an exponentially weighted drift tracker, a left-right agreement rule, and a small pattern model that learns your usual combination of measures on this phone.</li>
+<li>Training data: your own sessions only, kept on this device. Some timing thresholds can be calibrated on a public keyboard dataset.</li>
+<li>Status: not clinically validated. On a public keyboard dataset of 85 people, key-hold variability separated early Parkinson's from controls (AUC 0.76, 95% CI 0.65 to 0.85). The phone-based measures are untested, and simulated checks only show the logic behaves as designed.</li>
+<li>Known limits: tiredness, cold hands, arthritis, medication, a new phone, and first-time use all change the measures.</li>
+</ul>
+</details>
+<div class="row"><button id="tour-start" type="button">Start my first check-in</button></div>
+</article>
+</section>
+<section id="view-judge" class="view" hidden>
+<article class="card">
+<h1>Judge demo</h1>
+<p class="lead">A simulated person, nothing is stored. Pick a scenario or move the sliders and watch the app respond.</p>
+<div class="row">
+<button type="button" class="secondary j-preset" data-left="0" data-noise="25" data-trem="0">Stable person</button>
+<button type="button" class="secondary j-preset" data-left="100" data-noise="30" data-trem="0">Left-sided drift</button>
+<button type="button" class="secondary j-preset" data-left="0" data-noise="100" data-trem="0">Tired and noisy, healthy</button>
+<button type="button" class="secondary j-preset" data-left="0" data-noise="30" data-trem="100">Tremor appears</button>
+</div>
+<div class="sliders">
+<label>One-sided slowing <span id="j-left-o" class="muted"></span><input id="j-left" type="range" min="0" max="100" value="100"></label>
+<label>Day-to-day noise <span id="j-noise-o" class="muted"></span><input id="j-noise" type="range" min="0" max="100" value="30"></label>
+<label>Tremor <span id="j-trem-o" class="muted"></span><input id="j-trem" type="range" min="0" max="100" value="0"></label>
+<label>Weeks of data <span id="j-weeks-o" class="muted"></span><input id="j-weeks" type="range" min="4" max="12" value="8"></label>
+</div>
+<p id="j-status" class="pill"></p>
+<p id="j-text" class="muted center"></p>
+<canvas id="j-trend" class="chart tall" role="img" aria-label="Simulated score per session with drift tracker"></canvas>
+<canvas id="j-radar" class="chart radar" role="img" aria-label="Simulated rhythm fingerprint"></canvas>
+<p id="j-conc" class="muted"></p>
+<p id="j-pattern" class="muted"></p>
+<p id="j-floor" class="muted"></p>
+<p class="muted fine">All data on this page is simulated to show how the app reacts. It is not evidence of accuracy.</p>
+</article>
+</section>
+<section id="view-experiments" class="view" hidden>
+<article class="card">
+<h1>Personal experiments</h1>
+<p class="muted">Test whether a change, such as a morning walk, goes with a different score. Do several check-ins without the change, then several with it, switching the setting on the first step.</p>
+<div class="fields">
+<label>Change to test<select id="x-preset"><option>Morning walk</option><option>Earlier bedtime</option><option>Less caffeine</option><option>More water</option><option value="">Other</option></select></label>
+<label>Or name it<input id="x-name" type="text" maxlength="40" autocomplete="off"></label>
+</div>
+<button id="x-start" type="button">Start experiment</button>
+</article>
+<div id="x-list"></div>
+</section>
+<section id="view-report" class="view" hidden>
+<article class="card">
+<h1>Clinician summary</h1>
+<p id="r-meta" class="muted"></p>
+<p id="r-status"></p>
+<canvas id="c-report" class="chart tall" role="img" aria-label="Stability score per session"></canvas>
+<table id="r-table"></table>
+<h2>Method</h2>
+<p id="r-method" class="muted"></p>
+<h2>Limitations</h2>
+<p class="muted">This is a non-diagnostic screening aid. Scores reflect typing, tapping, tracing and hold-still measurements taken on a phone and compared with the person's own earlier sessions. Tiredness, cold hands, arthritis, medication and device differences also change these measures. A single session cannot rule anything in or out. Findings should be interpreted by a clinician alongside a clinical examination.</p>
+<div class="row noprint"><button id="r-print" type="button">Print or save as PDF</button><a class="button secondary" href="#trends">Back</a></div>
+</article>
+</section>
+<section id="view-privacy" class="view" hidden>
+<article class="card">
+<h1>Privacy</h1>
+<dl class="diag">
+<dt>Typed characters stored</dt><dd>0, only timing numbers are kept</dd>
+<dt>Raw touch and motion data</dt><dd>Discarded after each check-in</dd>
+<dt>Requests to other websites</dt><dd id="p-external">0</dd>
+<dt>Sessions on this device</dt><dd id="p-sessions">0</dd>
+<dt>Storage</dt><dd id="p-storage"></dd>
+<dt>Encryption</dt><dd id="p-enc"></dd>
+</dl>
+<details><summary>Latest stored record</summary><pre id="p-sample"></pre></details>
+</article>
+<article class="card">
+<h2>Evidence ladder</h2>
+<p class="muted">How much support each measure has today.</p>
+<table id="ev-table"></table>
+</article>
+<article class="card">
+<h2>Privacy self-test</h2>
+<p class="muted">Checks this device live. It tries an outside connection that the browser should block, then inspects what the app stores.</p>
+<button id="selftest" type="button" class="secondary">Run self-test</button>
+<ul id="selftest-out"></ul>
+</article>
+<article class="card">
+<h2>Encrypted backup</h2>
+<p class="muted">Save a copy that only your passphrase can open. Import it from the Trends page, on this or another phone.</p>
+<label>Backup passphrase<input id="b-pass" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+<div class="row"><button id="b-export" type="button" class="secondary">Export encrypted backup</button></div>
+</article>
+<article class="card">
+<h2>Settings</h2>
+<label class="check"><input type="checkbox" id="senior"> Larger keys</label>
+<label class="check"><input type="checkbox" id="s-voice"> Read instructions aloud (English)</label>
+<label>Delete sessions older than<select id="s-retention"><option value="0">Never</option><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option></select></label>
+<div id="vault-on-box">
+<label>Encrypt data with a passphrase<input id="vault-pass" type="password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+<p class="muted">The passphrase is never stored. If you forget it, encrypted data cannot be recovered.</p>
+<button id="vault-on" type="button" class="secondary">Turn on encryption</button>
+</div>
+<div id="vault-off-box" hidden>
+<button id="vault-off" type="button" class="secondary">Turn off encryption</button>
+</div>
+<div class="row"><button id="delete-all" type="button" class="danger">Delete all data</button></div>
+</article>
+<p class="muted fine">This tool is not a medical device and does not diagnose any condition. A single session cannot rule anything in or out, and both false alarms and missed signals are possible. Scores are placeholders pending validation. Speak to a clinician about any health concern.</p>
+</section>
+</main>
+<nav class="tabs noprint" aria-label="Sections">
+<a href="#checkin">Check-in</a>
+<a href="#trends">Trends</a>
+<a href="#experiments">Experiments</a>
+<a href="#privacy">Privacy</a>
+</nav>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: for f in web/js/*.js web/sw.js; do node --check "$f"; done
+      - run: node --test tests/logic.test.mjs
+      - run: pip install -r python/requirements.txt pytest
+      - run: cd python && python -m pytest -q
+      - run: cd python && python tests/parity.py

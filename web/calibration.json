@@ -1,0 +1,20 @@
+{
+  "source": "PhysioNet neuroQWERTY MIT-CSXPD",
+  "n_subjects": 85,
+  "note": "Only features that separated groups in the expected direction (single-feature AUC of at least 0.60) receive weight. Fitted on physical-keyboard typing. Recoil, tremor and correction weights remain placeholders. Composite cross-validated AUC 0.74.",
+  "features_used": [
+    "cvDwell"
+  ],
+  "reference": {
+    "cvDwell": {
+      "good": 0.2548773488846022,
+      "bad": 0.3889900401084328
+    }
+  },
+  "weights": {
+    "cvDwell": 0.6,
+    "cvFlight": 0.0,
+    "asymDwell": 0.0,
+    "asymFlight": 0.0
+  }
+}

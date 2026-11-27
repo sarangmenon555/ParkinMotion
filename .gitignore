@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+python/data/
+python/data_synth/
+python/results*/
+python/exports/

@@ -1,0 +1,101 @@
+const path = require("path");
+const os = require("os");
+const { pathToFileURL } = require("url");
+let pw;
+try { pw = require("playwright"); } catch { pw = require("/opt/npm-tools/node_modules/playwright"); }
+const { chromium } = pw;
+const WEB = path.join(__dirname, "..", "web");
+const TMP = os.tmpdir();
+const { spawn } = require("child_process");
+const fs = require("fs");
+const server = spawn(process.platform === "win32" ? "python" : "python3", ["-m", "http.server", "8124"], { cwd: WEB, stdio: "ignore" });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const results = [];
+const ok = (name, cond, extra = "") => { results.push(`${cond ? "PASS" : "FAIL"} ${name} ${extra}`); };
+(async () => {
+  await sleep(800);
+  const { demoSessions } = await import(pathToFileURL(path.join(WEB, "js", "demo.js")).href);
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: "dark" });
+  await ctx.addInitScript(() => { try { localStorage.setItem("settings", JSON.stringify({ tourSeen: true })); } catch {} });
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on("console", m => { if (m.type() === "error" && !/privacy-test/.test(m.text())) errs.push("console: " + m.text()); });
+  p.on("pageerror", e => errs.push("pageerror: " + e.message));
+  const go = async h => { await p.evaluate(x => (location.hash = x), h); await sleep(450); };
+  await p.goto("http://localhost:8124/"); await sleep(600);
+  ok("starts on check-in", (await p.evaluate(() => location.hash)) === "" || (await p.evaluate(() => location.hash)) === "#checkin");
+  await p.screenshot({ path: path.join(TMP, "dark-setup.png") });
+
+  await p.check('input[name="mode"][value="quick"]', { force: true }); await sleep(200);
+  ok("quick mode shows 4 steps", /of 4/.test(await p.textContent("#step-label")), await p.textContent("#step-label"));
+  await p.check('input[name="mode"][value="full"]', { force: true });
+
+  const demo = demoSessions({ left: 1, noise: 30, seed: 3 }).map(s => ({ ...s, exp: null }));
+  fs.writeFileSync(path.join(TMP, "demo.json"), JSON.stringify({ sessions: demo }));
+  await go("#trends");
+  await p.setInputFiles("#import", path.join(TMP, "demo.json")); await sleep(800);
+  const base = await p.textContent("#baseline");
+  ok("import loaded sessions", /\d+ sessions stored/.test(base), base.slice(0, 60));
+  ok("concordance flagged after import", /slower on the left/.test(await p.textContent("#concord")), (await p.textContent("#concord")).slice(0, 80));
+  await p.screenshot({ path: path.join(TMP, "dark-trends.png"), fullPage: true });
+  await go("#report");
+  ok("report has table rows", (await p.locator("#r-table tr").count()) >= 5);
+  await p.screenshot({ path: path.join(TMP, "dark-report.png"), fullPage: true });
+
+  await go("#experiments");
+  await p.selectOption("#x-preset", "Morning walk"); await p.click("#x-start"); await sleep(500);
+  const expId = await p.evaluate(() => document.getElementById("c-exp").value);
+  ok("experiment created and active", !!expId, expId);
+  const withExp = demoSessions({ left: 0, noise: 30, seed: 9, weeks: 6 }).map((s, i) => ({ ...s, t: s.t + 1000, mrss: s.mrss + (i % 2 ? 6 : 0), exp: { id: expId, arm: i % 2 ? "B" : "A" } }));
+  fs.writeFileSync(path.join(TMP, "exp.json"), JSON.stringify({ sessions: withExp }));
+  await go("#trends"); await p.setInputFiles("#import", path.join(TMP, "exp.json")); await sleep(800);
+  await go("#experiments");
+  const xt = await p.textContent("#x-list");
+  ok("experiment result computed", /95% interval/.test(xt), xt.slice(0, 160));
+
+  await go("#privacy");
+  await p.fill("#vault-pass", "correct horse battery"); await p.click("#vault-on"); await sleep(2500);
+  ok("encryption on", /On \(AES-GCM/.test(await p.textContent("#p-enc")));
+  await p.reload(); await sleep(1200);
+  ok("lock screen after reload", await p.isVisible("#lock"));
+  await p.fill("#lock-pass", "wrong passphrase"); await p.click("#unlock"); await sleep(2000);
+  ok("wrong passphrase rejected", /did not work/.test(await p.textContent("#lock-err")));
+  await p.fill("#lock-pass", "correct horse battery"); await p.click("#unlock"); await sleep(2500);
+  ok("unlock works", !(await p.isVisible("#lock")));
+  await go("#trends");
+  ok("sessions survive encryption", /\d+ sessions stored/.test(await p.textContent("#baseline")), (await p.textContent("#baseline")).slice(0, 50));
+  await go("#experiments");
+  ok("experiments survive encryption", /95% interval/.test(await p.textContent("#x-list")));
+  await go("#privacy");
+  await p.click("#vault-off"); await sleep(2500);
+  ok("encryption off", /Off/.test(await p.textContent("#p-enc")));
+  await p.reload(); await sleep(900);
+  ok("no lock after turning off", !(await p.isVisible("#lock")));
+
+  await go("#judge");
+  for (const sel of [".j-preset >> nth=0", ".j-preset >> nth=1", ".j-preset >> nth=2", ".j-preset >> nth=3"]) { await p.click(sel); await sleep(250); }
+  ok("judge presets run", /Simulated|Normal day-to-day/.test(await p.textContent("#j-floor")));
+  await p.screenshot({ path: path.join(TMP, "dark-judge.png"), fullPage: true });
+
+  ok("judge pattern model text", /Pattern model/.test(await p.textContent("#j-pattern")), (await p.textContent("#j-pattern")).slice(0, 70));
+  await go("#privacy");
+  await p.fill("#b-pass", "backup passphrase 1");
+  const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#b-export")]);
+  await dl.saveAs(path.join(TMP, "backup.json")); await sleep(300);
+  const txt = fs.readFileSync(path.join(TMP, "backup.json"), "utf8");
+  ok("backup file is encrypted", /"encrypted":true/.test(txt) && !/mrss/.test(txt));
+  p.once("dialog", d => d.accept());
+  await p.click("#delete-all"); await sleep(1200);
+  await go("#trends");
+  ok("delete-all clears sessions", /No sessions yet/.test(await p.textContent("#baseline")), (await p.textContent("#baseline")).slice(0, 50));
+  p.once("dialog", d => d.accept("backup passphrase 1"));
+  await p.setInputFiles("#import", path.join(TMP, "backup.json")); await sleep(1800);
+  ok("encrypted backup restores sessions", /\d+ sessions stored/.test(await p.textContent("#baseline")), (await p.textContent("#baseline")).slice(0, 50));
+  p.once("dialog", d => d.accept("wrong one"));
+  await p.setInputFiles("#import", path.join(TMP, "backup.json")); await sleep(1500);
+  ok("wrong backup passphrase handled", /could not be imported/.test(await p.textContent("#toast")), await p.textContent("#toast"));
+  console.log(results.join("\n"));
+  console.log("ERRORS:", JSON.stringify(errs, null, 1));
+  await b.close(); server.kill();
+})().catch(e => { console.log(results.join("\n")); console.log("E2E FAIL", String(e).slice(0, 600)); server.kill(); process.exit(1); });
